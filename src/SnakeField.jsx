@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_AGGRESSION, SnakeGame, temper } from './snake.js';
+import { DEFAULT_AGGRESSION, SnakeGame } from './snake.js';
 
 const INK = '#1c2310';
 const ROUTE = 'rgba(28,35,16,.38)';
@@ -7,10 +7,9 @@ const SHORTCUT = '#ff5a1f';
 const TICK_MS = 55;
 
 const mood = (aggression) => {
-  const { boldUntil, jumpUntil, reckless } = temper(aggression);
-  if (reckless) return 'Reckless: can trap itself';
-  if (boldUntil > 0) return 'Heads straight for the food';
-  return jumpUntil > 0 ? 'Takes a few shortcuts' : 'Follows its whole route';
+  if (aggression === 0) return 'Follows its whole route';
+  if (aggression < 0.4) return 'Takes only big shortcuts';
+  return aggression < 1 ? 'Takes most shortcuts' : 'Takes every useful shortcut';
 };
 
 // Fills its parent with a self-playing game of Snake, leaving a hole around every
@@ -173,7 +172,7 @@ export default function SnakeField() {
           <h2>{crash.visitor ? 'You beat the snake!' : 'It trapped itself'}</h2>
           <p>{crash.visitor
             ? `Congratulations. Your food lured it into a dead end when it was ${crash.length} squares long.`
-            : `That’s what being reckless gets you. It was ${crash.length} squares long.`}</p>
+            : `It was ${crash.length} squares long.`}</p>
           <button type="button" onClick={again}>Play again</button>
         </div>
       )}
