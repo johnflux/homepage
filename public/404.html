@@ -8,23 +8,26 @@
 <script>
   // GitHub Pages shows this page for any address it doesn't have. Old blog
   // addresses, such as /2015/05/02/nokia-6110/, are sent on to the blog.
-  // On johnflux.com the blog is blog.johnflux.com. On johnflux.github.io/homepage/,
-  // before the move, it is still johnflux.com.
-  var MOVED = /^(www\.)?johnflux\.com$/.test(location.hostname);
-  var BLOG = MOVED ? 'https://blog.johnflux.com' : 'https://johnflux.com';
+  var BLOG = 'https://johnflux.wordpress.com';
   var HOME = /\.github\.io$/.test(location.hostname) ? '/homepage/' : '/';
   var path = location.pathname.indexOf(HOME) === 0 ? location.pathname.slice(HOME.length - 1) : location.pathname;
   var OLD = /^\/(\d{4}\/|category\/|tag\/|page\/|author\/|about\/?$|feed\/?|wp-content\/)/;
-  if (OLD.test(path)) location.replace(BLOG + path + location.search + location.hash);
+  // If WordPress still sends johnflux.wordpress.com to johnflux.com, the visitor
+  // comes straight back. Don't send them round again.
+  var back = false;
+  try {
+    back = Date.now() - Number(sessionStorage.getItem('sent ' + path)) < 15000;
+    sessionStorage.setItem('sent ' + path, Date.now());
+  } catch (e) { /* storage is blocked */ }
+  if (OLD.test(path) && !back) location.replace(BLOG + path + location.search + location.hash);
 </script>
 <style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:12px;padding:24px;background:#c2d24b;color:#1c2310;font:18px/1.5 system-ui,sans-serif}h1,p{margin:0}a{color:inherit}</style>
 </head>
 <body>
 <h1>Page not found</h1>
-<p>Try the <a id="home" href="/">homepage</a> or the <a id="blog" href="https://johnflux.com">blog</a>.</p>
+<p>Try the <a id="home" href="/">homepage</a> or the <a id="blog" href="https://johnflux.wordpress.com">blog</a>.</p>
 <script>
   document.getElementById('home').href = HOME;
-  document.getElementById('blog').href = BLOG;
 </script>
 </body>
 </html>

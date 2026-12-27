@@ -1,4 +1,4 @@
-// The curves from https://johnflux.com/2019/02/12/laplace-transform-visualized/, and a
+// The curves from https://johnflux.wordpress.com/2019/02/12/laplace-transform-visualized/, and a
 // few more. Each is rebuilt from its Laplace transform F(s) with Mellin's inverse formula,
 // along s = c + jr, for r from -R to R. Frequencies r and -r are conjugates, so only
 // positive r is computed, and doubled.

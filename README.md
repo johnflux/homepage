@@ -22,16 +22,32 @@ Links and the list of posts are in `src/content.js`. The rest of the text is in 
 Every push to `main` runs the tests, builds the site and puts it on GitHub Pages at
 https://johnflux.github.io/homepage/. In Settings > Pages, the source must be "GitHub Actions".
 
-To move it to johnflux.com, do these in order. Nothing changes for visitors until step 2.
+To move it to johnflux.com, do these in order.
 
-1. In WordPress.com, connect `blog.johnflux.com` to the blog and check that posts open there.
-2. In this repository's Settings > Pages, set the custom domain to `johnflux.com`, then point
-   the domain's DNS at GitHub Pages.
+1. In WordPress.com, make `johnflux.wordpress.com` the blog's main address. Check that
+   https://johnflux.wordpress.com/2015/05/02/nokia-6110/ opens the post and stays at that address.
+   If it still goes to johnflux.com, stop here: after the move, old post links wouldn't work.
+2. In this repository's Settings > Pages, set the custom domain to `johnflux.com`.
+3. Where johnflux.com's DNS is managed, replace the A, AAAA and CNAME records for `johnflux.com`
+   and `www` with these. Leave everything else alone, above all MX and TXT records, which
+   email uses.
 
-Don't set the custom domain before then: GitHub would forward johnflux.github.io/homepage/ to
-johnflux.com, which is still the blog. Links to the blog switch to `blog.johnflux.com` by
-themselves once the page is served from johnflux.com.
+   | Type  | Name  | Value                 |
+   | ----- | ----- | --------------------- |
+   | A     | `@`   | `185.199.108.153`     |
+   | A     | `@`   | `185.199.109.153`     |
+   | A     | `@`   | `185.199.110.153`     |
+   | A     | `@`   | `185.199.111.153`     |
+   | AAAA  | `@`   | `2606:50c0:8000::153` |
+   | AAAA  | `@`   | `2606:50c0:8001::153` |
+   | AAAA  | `@`   | `2606:50c0:8002::153` |
+   | AAAA  | `@`   | `2606:50c0:8003::153` |
+   | CNAME | `www` | `johnflux.github.io`  |
+
+4. When GitHub offers it in Settings > Pages, turn on "Enforce HTTPS". It can take a day.
 
 Old post addresses such as `johnflux.com/2015/05/02/nokia-6110/` are sent to the same path on
-`blog.johnflux.com` by `public/404.html`. Search engines see those as a 404 followed by a script
-redirect, so for permanent (301) redirects put Cloudflare or similar in front.
+`johnflux.wordpress.com` by `public/404.html`. Search engines see those as a 404 followed by a
+script redirect, so for permanent (301) redirects put Cloudflare or similar in front.
+
+If the blog's address changes again, change it in `src/content.js` and `public/404.html`.

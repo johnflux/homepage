@@ -1,10 +1,7 @@
 // Everything you are likely to edit lives here.
 
-// Where the WordPress site is. While johnflux.com is still the blog, that's where
-// links go. Once this page is served from johnflux.com itself, the blog has to be
-// at blog.johnflux.com, so links switch by themselves. public/404.html does the same.
-export const blogFor = (host) => (/^(www\.)?johnflux\.com$/.test(host) ? 'https://blog.johnflux.com' : 'https://johnflux.com');
-export const BLOG = blogFor(globalThis.location?.hostname ?? '');
+// Where the WordPress blog is. public/404.html has the same address in it.
+export const BLOG = 'https://johnflux.wordpress.com';
 
 export const links = {
   blog: BLOG,
