@@ -11,8 +11,9 @@
 //   open, so the snake can route around the page's headline.
 // - It works out the quickest way to the food that the rule allows, rather than always
 //   jumping as far ahead as it can.
-// - It grows only when there is room to. Otherwise it waits. The exception is food a visitor
-//   places when aggression is at 1: that makes it grow at once, so they can trap it.
+//
+// Its tail stands still while it grows. So the one way it can crash is to eat so much, with
+// its tail close ahead, that it catches its tail up.
 
 const MAX_GROWTH = 0.01; // Most one piece of food can add, as a share of the board.
 export const TAIL_GAP = 10; // Empty squares it keeps between its head and its tail, along the tour.
@@ -21,12 +22,14 @@ export const DEFAULT_AGGRESSION = 0.9;
 
 /**
  * What aggression, from 0 to 1, means: how full the board gets before the snake stops
- * taking shortcuts, and how many squares one must skip to be worth taking. At 1 it takes
- * the quickest way the rule allows. On a fuller board shortcuts only slow it down.
+ * taking shortcuts, how many squares one must skip to be worth taking, and how many pieces
+ * of food it leaves room to eat before its tail moves on. At 1 it takes the quickest way the
+ * rule allows and leaves no such room. On a fuller board shortcuts only slow it down.
  */
 export const temper = (aggression) => ({
   until: 0.65 * aggression,
   worthwhile: 250 * (1 - aggression) ** 2,
+  spareMeals: 30 * (1 - aggression),
 });
 
 const RIGHT = 0, DOWN = 1, LEFT = 2, UP = 3;
@@ -132,12 +135,10 @@ export class SnakeGame {
     this.shortcut = new Uint8Array(this.width * this.height); // 1 where a jump landed
     this.body = []; // tail first
     this.growth = 1; // squares it has still to grow
-    this.rush = 0; // how many of those a visitor's food makes it grow at once
     this.foodValue = 1;
     this.eaten = 0;
-    this.crashed = false; // only a visitor can make this happen
+    this.crashed = false;
     this.dared = false; // true once a visitor has placed food
-    this.bait = false; // true while the food is the visitor's
     this.finished = this.size === 0;
     if (this.finished) return;
     const start = this.tour[Math.floor(this.size / 3)];
@@ -153,13 +154,12 @@ export class SnakeGame {
     if (at !== undefined) {
       if (this.tourNumber[at] < 0 || this.occupied[at]) return false;
       this.food = at;
-      this.dared = this.bait = true;
+      this.dared = true;
       this.measure();
       return true;
     }
     const free = this.tour.filter((s) => !this.occupied[s]);
     if (!free.length) return false;
-    this.bait = false;
     this.food = free[Math.floor(this.random() * free.length)];
     this.measure();
     return true;
@@ -206,15 +206,14 @@ export class SnakeGame {
   think() {
     const { body, head, size, tour, tourNumber } = this;
     let best = tour[(tourNumber[head] + 1) % size];
-    const { until, worthwhile } = temper(this.aggression);
+    const { until, worthwhile, spareMeals } = temper(this.aggression);
     if (body.length >= size * until) return best;
-    const tail = body[1] ?? head; // where the tail will be after this move
+    const tail = this.growth > 0 ? this.tail : body[1] ?? head; // where the tail will be after this move
     const room = this.gap(head, this.tail);
     for (const square of this.around(head)) {
       const jump = this.distance(head, square);
       if (jump - 1 < worthwhile || jump > room || jump > this.toFood(head)) continue; // past the tail, or past the food
-      // Leave room for the growth still to come too.
-      if (this.gap(square, tail) < TAIL_GAP + this.growth) continue;
+      if (this.gap(square, tail) < TAIL_GAP + this.growth + spareMeals * this.foodValue) continue;
       if (this.steps[square] < this.steps[best]) best = square;
     }
     return best;
@@ -222,7 +221,6 @@ export class SnakeGame {
 
   eat() {
     this.growth += this.foodValue;
-    if (this.bait && this.aggression === 1) this.rush += this.foodValue;
     this.foodValue = Math.min(this.foodValue + 1, Math.max(3, Math.round(this.size * MAX_GROWTH)));
     this.eaten++;
     this.placeFood();
@@ -233,15 +231,10 @@ export class SnakeGame {
     if (this.body.length >= this.size) { this.finished = true; return false; }
     const { head, tail, body } = this;
     const square = this.think();
-    // It grows if that leaves room ahead. On a nearly full board there's less room to be had.
-    const rushed = this.rush > 0 && this.aggression === 1;
-    const grows = rushed || (this.growth > 0 && square !== tail
-      && this.gap(square, tail) >= Math.min(TAIL_GAP, this.size - body.length - 1));
+    const grows = this.growth > 0;
     if (this.occupied[square] && (grows || square !== tail)) { this.finished = this.crashed = true; return false; }
-    if (grows) {
-      this.growth--;
-      this.rush = Math.max(0, this.rush - 1);
-    } else this.occupied[body.shift()] = 0;
+    if (grows) this.growth--;
+    else this.occupied[body.shift()] = 0;
     body.push(square);
     this.occupied[square] = 1;
     this.shortcut[square] = this.distance(head, square) > 1 ? 1 : 0;

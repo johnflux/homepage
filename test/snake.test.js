@@ -34,59 +34,62 @@ for (const [name, [cols, rows, open]] of Object.entries(boards)) {
 
 const open = boards['with a hole'][2];
 const settings = [0, 0.25, 0.5, 0.75, 0.9, 1];
-const belowTop = settings.slice(0, -1);
 
 // Plays a whole game, checking the rule after every move.
 const play = (seed, aggression, tap = () => {}) => {
   const g = new SnakeGame(12, 9, open, seeded(seed));
   g.aggression = aggression;
+  const span = () => g.body.slice(1).reduce((sum, s, i) => sum + g.distance(g.body[i], s), 0);
   for (let moves = 0; !g.finished; moves++) {
     assert.ok(moves < 60000, 'did not finish');
     tap(g, moves);
-    const before = g.head;
+    const { head, growth, body: { length } } = g;
     if (!g.step()) break;
-    assert.ok(neighbours(g, before, g.head), 'moved more than one square');
+    assert.ok(neighbours(g, head, g.head), 'moved more than one square');
+    assert.equal(g.body.length, length + (growth > 0 ? 1 : 0), 'put off growing');
     // From tail to head, the body goes forwards along the tour, and not as far as a lap.
-    let span = 0;
-    for (let i = 1; i < g.body.length; i++) span += g.distance(g.body[i - 1], g.body[i]);
-    assert.ok(span < g.size, 'the body is out of tour order');
-    // On a nearly full board there may be fewer empty squares left than the usual gap.
-    assert.ok(g.size - span - 1 >= Math.min(TAIL_GAP, g.size - g.body.length), `${g.size - span - 1} squares from its tail`);
+    assert.ok(span() < g.size, 'the body is out of tour order');
+    if (g.shortcut[g.head]) assert.ok(g.size - span() - 1 >= TAIL_GAP, 'a shortcut ended near its tail');
   }
-  assert.equal(g.crashed, false);
-  assert.equal(g.body.length, g.size);
+  if (!g.crashed) assert.equal(g.body.length, g.size);
   return g;
 };
 
-test('at every setting, it keeps in tour order, clear of its tail, and wins', () => {
-  for (const aggression of settings) for (let seed = 1; seed <= 6; seed++) play(seed, aggression);
+test('it keeps in tour order and grows at once, and unless it is reckless it wins', () => {
+  for (const aggression of settings) {
+    for (let seed = 1; seed <= 6; seed++) {
+      const g = play(seed, aggression);
+      if (aggression < 1) assert.equal(g.crashed, false, `aggression ${aggression}, seed ${seed}`);
+      assert.equal(g.dared, false);
+    }
+  }
 });
 
-test('below the top setting, so it does when a visitor keeps moving its food and the slider', () => {
+test('it keeps in tour order when a visitor keeps moving its food and the slider', () => {
   for (let seed = 1; seed <= 20; seed++) {
     const random = seeded(seed + 50);
-    play(seed, 0.95, (g, moves) => {
+    play(seed, 1, (g, moves) => {
       if (moves > 20000 || moves % 15) return;
       g.placeFood(g.tour[Math.floor(random() * g.size)]);
-      if (moves % 600 === 0) g.aggression = belowTop[Math.floor(random() * belowTop.length)];
+      if (moves % 600 === 0) g.aggression = settings[Math.floor(random() * settings.length)];
     });
   }
 });
 
-test('at the top setting, a visitor who keeps putting food in front of it traps it', () => {
-  for (const [aggression, crashes] of [[0.95, false], [1, true]]) {
+test('a visitor who keeps putting food in front of it traps it, once it takes shortcuts', () => {
+  for (const [aggression, crashes] of [[0, 0], [0.9, 10], [1, 10]]) {
+    let crashed = 0;
     for (let seed = 1; seed <= 10; seed++) {
-      const g = new SnakeGame(12, 9, open, seeded(seed));
+      const g = new SnakeGame(24, 16, () => true, seeded(seed));
       g.aggression = aggression;
-      while (g.body.length < g.size * 0.1) g.step();
-      while (!g.finished) {
-        g.placeFood(g.tour[(g.tourNumber[g.head] + 1) % g.size]);
+      for (let moves = 0; !g.finished; moves++) {
+        if (moves % 18 === 0) g.placeFood(g.tour[(g.tourNumber[g.head] + 4) % g.size]);
         g.step();
-        assert.equal(new Set(g.body).size, g.body.length, 'ran through itself');
       }
-      assert.equal(g.crashed, crashes);
       assert.ok(g.dared);
+      crashed += g.crashed;
     }
+    assert.equal(crashed, crashes, `aggression ${aggression}`);
   }
 });
 
