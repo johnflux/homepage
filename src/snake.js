@@ -1,18 +1,32 @@
-// The perturbed Hamiltonian cycle Snake player, ported from
+// The perturbed Hamiltonian cycle Snake player, based on
 // https://github.com/johnflux/snake_game (snake.cpp).
 //
-// The main change from the original: the board can have holes in it. A maze is grown
-// over whichever 2x2 blocks are open, so the snake can route around the page's
-// headline and still visit every open square.
+// There is a loop, the tour, that visits every square. Following it always wins,
+// slowly. So the snake leaves it whenever it can get back on safely: that is, when
+// it could follow the tour from its new square without ever meeting its own body.
 //
-// And one small addition: if a run of lucky food makes the snake grow faster than
-// its tail can get out of the way, it waits a move before growing. That closes the
-// one way the original could get stuck.
+// Changes from the original:
+// - The board can have holes in it. A maze is grown over whichever 2x2 blocks are
+//   open, so the snake can route around the page's headline.
+// - It may leave the tour in any direction, not only forwards, and may rejoin it
+//   either way round. While it's short it can go almost straight for its food.
+// - It grows only when there is room to. Otherwise it waits a move.
 
-// Two dials the original fixes in its code. Neither can make the snake crash: a jump
-// is never allowed to pass the tail, however full the board is.
-const SHORTCUTS_UNTIL = 0.9; // Take shortcuts until the board is this full. Original: 0.5.
-const MAX_GROWTH = 0.01; // Most one piece of food can add, as a share of the board. Original: no limit.
+const MAX_GROWTH = 0.01; // Most one piece of food can add, as a share of the board.
+const LOOK = 150; // How many squares to try when looking for a way back to the tour.
+
+export const DEFAULT_AGGRESSION = 0.75;
+const RECKLESS = 0.95; // From here up it never checks for a way out, and can trap itself.
+
+/**
+ * What aggression, from 0 to 1, means: how full the board gets before the snake stops
+ * going straight for the food, and then before it stops jumping ahead on the tour.
+ */
+export const temper = (aggression) => ({
+  boldUntil: 0.55 * Math.max(0, Math.min(1, (aggression - 0.4) / 0.4)),
+  jumpUntil: Math.min(0.65, aggression * 1.3),
+  reckless: aggression >= RECKLESS,
+});
 
 const RIGHT = 0, DOWN = 1, LEFT = 2, UP = 3;
 const DX = [1, 0, -1, 0];
@@ -31,6 +45,7 @@ export class SnakeGame {
    */
   constructor(cols, rows, isOpen = () => true, random = Math.random) {
     Object.assign(this, { cols, rows, random, width: cols * 2, height: rows * 2 });
+    this.aggression = DEFAULT_AGGRESSION;
     this.open = this.largestOpenArea(isOpen);
     this.growMaze();
     this.numberTour();
@@ -118,6 +133,12 @@ export class SnakeGame {
     this.growth = 1;
     this.foodValue = 1;
     this.eaten = 0;
+    this.plan = []; // squares it has already decided to visit next
+    this.back = null; // the way back to the tour once the plan is done
+    this.crashed = false;
+    this.dared = false; // true once a visitor has placed food
+    this.bait = false; // true while the food is the visitor's
+    this.way = 1; // which way round the tour is safe: 1 forwards, -1 backwards
     this.finished = this.size === 0;
     if (this.finished) return;
     const start = this.tour[Math.floor(this.size / 3)];
@@ -133,45 +154,167 @@ export class SnakeGame {
     if (at !== undefined) {
       if (this.tourNumber[at] < 0 || this.occupied[at]) return false;
       this.food = at;
+      this.plan = [];
+      this.back = null;
+      this.dared = this.bait = true;
+      this.measure();
       return true;
     }
     const free = this.tour.filter((s) => !this.occupied[s]);
     if (!free.length) return false;
     this.food = free[Math.floor(this.random() * free.length)];
+    this.bait = false;
+    this.measure();
     return true;
   }
 
-  // Squares between a and b when following the tour.
-  distance(a, b) {
-    const d = this.tourNumber[b] - this.tourNumber[a] - 1;
-    return d < 0 ? d + this.size : d;
+  // Steps to the food from every square, going round the holes but not the snake.
+  measure() {
+    this.steps = new Int32Array(this.width * this.height).fill(-1);
+    this.steps[this.food] = 0;
+    const queue = [this.food];
+    for (const at of queue) {
+      for (const next of this.around(at)) {
+        if (this.steps[next] >= 0) continue;
+        this.steps[next] = this.steps[at] + 1;
+        queue.push(next);
+      }
+    }
+    this.bold = 2 * (this.width + this.height); // bold moves left before it must follow the tour
   }
 
-  chooseMove() {
-    const { head, size, foodValue, growth } = this;
-    const toFood = this.distance(head, this.food);
-    const toTail = this.body.length > 1 ? this.distance(head, this.tail) : size;
-    const empty = size - this.body.length - growth - foodValue;
-
-    // How far ahead on the tour may we jump without overtaking our own tail?
-    let cut = toTail - growth - 3;
-    if (empty < size * (1 - SHORTCUTS_UNTIL)) {
-      cut = 0; // Too crowded for shortcuts: just follow the tour.
-    } else if (toFood < toTail) {
-      cut -= foodValue;
-      if ((toTail - toFood) * 4 > empty) cut -= 10;
-    }
-    cut = Math.max(0, Math.min(cut, toFood));
-
-    const x = head % this.width, y = Math.floor(head / this.width);
-    let best = -1, bestDistance = -1;
+  around(square) {
+    const x = square % this.width, y = Math.floor(square / this.width), found = [];
     for (let d = 0; d < 4; d++) {
       const nx = x + DX[d], ny = y + DY[d];
       if (nx < 0 || ny < 0 || nx >= this.width || ny >= this.height) continue;
-      const square = nx + ny * this.width;
-      if (this.tourNumber[square] < 0 || this.occupied[square]) continue;
-      const jump = this.distance(head, square);
-      if (jump <= cut && jump > bestDistance) [best, bestDistance] = [square, jump];
+      if (this.tourNumber[nx + ny * this.width] >= 0) found.push(nx + ny * this.width);
+    }
+    return found;
+  }
+
+  // Steps from a to b when following the tour that way round. A whole lap if a is b.
+  distance(a, b, way = 1) {
+    const d = (this.tourNumber[b] - this.tourNumber[a]) * way;
+    return d <= 0 ? d + this.size : d;
+  }
+
+  // Suppose the snake lies like this and follows the tour from here on. The tail
+  // leaves one square every step, so each part of the body has a time by which it's
+  // gone. Returns how many steps there are to spare at the tightest point. Below 0,
+  // it would run into itself.
+  spare(body, way) {
+    const last = body.length - 1, head = body[last];
+    let least = this.size;
+    for (let k = 0; k < last; k++) {
+      const left = this.distance(head, body[k], way) - k - 1;
+      if (left < 0) return left;
+      if (left < least) least = left;
+    }
+    return least;
+  }
+
+  // Which way round the tour is safe: 1, -1, or 0 for neither. It keeps going the same
+  // way if it can. Changing its mind at every step could take it in circles for ever.
+  safeWay(body) {
+    if (this.spare(body, this.way) >= 0) return this.way;
+    return this.spare(body, -this.way) >= 0 ? -this.way : 0;
+  }
+
+  // The shortest path the snake can take to a square that passes the test, given that
+  // its body moves out of the way as it goes. It doesn't grow on the way.
+  path(body, test, limit = Infinity, turn = 0) {
+    const gone = new Int32Array(this.width * this.height);
+    body.forEach((s, k) => { gone[s] = k + 1; });
+    const from = new Map([[body[body.length - 1], -1]]);
+    let edge = [body[body.length - 1]], tried = 0;
+    for (let time = 1; edge.length; time++) {
+      const further = [];
+      for (const at of edge) {
+        const ways = this.around(at);
+        for (let i = 0; i < ways.length; i++) {
+          const next = ways[(i + turn) % ways.length];
+          if (from.has(next) || gone[next] > time) continue;
+          from.set(next, at);
+          const found = () => { const p = []; for (let s = next; from.get(s) >= 0; s = from.get(s)) p.unshift(s); return p; };
+          if (test(next, found)) return found();
+          if (++tried >= limit) return null;
+          further.push(next);
+        }
+      }
+      edge = further;
+    }
+    return null;
+  }
+
+  after(body, path) { return body.concat(path).slice(-body.length); }
+
+  // A way back to somewhere the tour is safe. Empty if it's safe already.
+  wayBack(body, limit = LOOK) {
+    if (this.safeWay(body)) return [];
+    return this.path(body, (_, found) => this.safeWay(this.after(body, found())) !== 0, limit);
+  }
+
+  // Decide what to do next. Unless it's reckless or a visitor's food tempts it, the snake
+  // is always either safe on the tour or following a plan that ends somewhere safe.
+  think() {
+    const { body, food, size } = this;
+    const full = body.length / size;
+    const { boldUntil, jumpUntil, reckless } = temper(this.aggression);
+    const isFood = (s) => s === food;
+    if (reckless || (this.bait && boldUntil > 0)) {
+      // It can't resist food from a visitor, and doesn't check how it will get out.
+      const dash = this.path(body, isFood);
+      if (dash) { this.plan = dash; this.back = null; return; }
+    } else if (full < boldUntil && this.bold > 0) {
+      for (let turn = 0; turn < 4; turn++) {
+        const straight = this.path(body, isFood, Infinity, turn);
+        if (!straight) break;
+        const back = this.wayBack(this.after(body, straight));
+        if (back) { this.plan = straight; this.back = back; return; }
+      }
+    }
+    const safe = this.safeWay(body);
+    if (!safe) {
+      const back = this.back?.length ? this.back : this.wayBack(body, Infinity);
+      this.back = null;
+      if (back) { this.plan = back; return; }
+      // Trapped. Make for the most open side and hope.
+      const room = (s) => { let n = 0; this.path([...body.slice(1), s], () => { n++; return false; }); return n; };
+      const [best] = this.exits().map((s) => [room(s), s]).sort((p, q) => q[0] - p[0]);
+      this.plan = best ? [best[1]] : [];
+      return;
+    }
+    this.back = null;
+    this.plan = [this.along(full < boldUntil, full < jumpUntil)];
+  }
+
+  exits() { return this.around(this.head).filter((s) => !this.occupied[s] || (s === this.tail && this.body.length > 2)); }
+
+  // One step by the tour's rules, from somewhere safe.
+  along(bold, jumps) {
+    const { body, head, size, food } = this;
+    if (bold && this.bold > 0) {
+      // Nearer to the food, if that's still safe.
+      this.bold--;
+      let best = -1, most = -1;
+      for (const square of this.exits()) {
+        if (this.steps[square] >= this.steps[head]) continue;
+        const moved = this.after(body, [square]);
+        const room = Math.max(this.spare(moved, 1), this.spare(moved, -1));
+        if (room > most) [best, most] = [square, room];
+      }
+      if (best >= 0) return best;
+    }
+    // Otherwise as far ahead on the tour as is safe, but never past the food.
+    const { way } = this;
+    let best = this.tour[(this.tourNumber[head] + way + size) % size], furthest = 1;
+    if (jumps) {
+      const toFood = this.distance(head, food, way);
+      for (const square of this.exits()) {
+        const jump = this.distance(head, square, way);
+        if (jump <= toFood && jump > furthest && this.spare(this.after(body, [square]), way) >= 0) [best, furthest] = [square, jump];
+      }
     }
     return best;
   }
@@ -180,29 +323,31 @@ export class SnakeGame {
     this.growth += this.foodValue;
     this.foodValue = Math.min(this.foodValue + 1, Math.max(3, Math.round(this.size * MAX_GROWTH)));
     this.eaten++;
-    this.placeFood();
+    if (!this.placeFood()) return;
+    // New food is the moment to turn round, if that's shorter.
+    const { head, food, way } = this;
+    if (this.distance(head, food, -way) < this.distance(head, food, way) && this.spare(this.body, -way) >= 0) this.way = -way;
   }
 
   step() {
     if (this.finished) return false;
-    const next = this.chooseMove();
-    if (next < 0) {
-      if (this.body.length >= this.size) { this.finished = true; return false; }
-      // Only the tail is in the way, so follow it round and grow later.
-      this.occupied[this.body.shift()] = 0;
-      const ahead = this.tour[(this.tourNumber[this.head] + 1) % this.size];
-      this.body.push(ahead);
-      this.occupied[ahead] = 1;
-      this.shortcut[ahead] = 0;
-      if (ahead === this.food) this.eat();
-      return true;
-    }
-    this.shortcut[next] = this.distance(this.head, next) > 0 ? 1 : 0;
-    this.body.push(next);
-    this.occupied[next] = 1;
-    if (next === this.food) this.eat();
-    if (this.growth > 0) this.growth--;
-    else this.occupied[this.body.shift()] = 0;
+    if (this.body.length >= this.size) { this.finished = true; return false; }
+    if (!this.plan.length) this.think();
+    if (!this.plan.length) { this.finished = this.crashed = true; return false; }
+    const square = this.plan.shift();
+    this.shortcut[square] = this.distance(this.head, square, this.way) > 1 ? 1 : 0;
+
+    const tail = this.tail;
+    if (this.growth > 0 && square !== tail) {
+      // Grow if the tour is still safe with the tail staying where it is.
+      const way = this.safeWay([...this.body, square]);
+      if (way) { this.growth--; this.plan = []; this.back = null; } else this.body.shift();
+    } else this.body.shift();
+    if (this.body[0] !== tail) this.occupied[tail] = 0;
+    this.body.push(square);
+    this.occupied[square] = 1;
+    this.way = this.safeWay(this.body) || this.way;
+    if (square === this.food) { this.plan = []; this.eat(); }
     return true;
   }
 }

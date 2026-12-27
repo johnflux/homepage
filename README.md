@@ -1,11 +1,11 @@
 # johnflux.com homepage
 
 A React site (Vite) for GitHub Pages. The Snake game at the top runs the algorithm from
-[snake_game](https://github.com/johnflux/snake_game), ported to JavaScript in `src/snake.js`.
+[snake_game](https://github.com/johnflux/snake_game), ported to JavaScript and made bolder in `src/snake.js`.
 
     npm install
     npm run dev      # work on it locally
-    npm test         # check the snake still can't lose
+    npm test         # check the snake and the rest
     npm run build    # output in dist/
 
 The other moving parts, each with its logic kept apart from its drawing:

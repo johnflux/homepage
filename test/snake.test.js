@@ -32,6 +32,58 @@ for (const [name, [cols, rows, open]] of Object.entries(boards)) {
   });
 }
 
+const open = boards['with a hole'][2];
+const play = (seed, aggression, tap = () => {}) => {
+  const g = new SnakeGame(12, 9, open, seeded(seed));
+  g.aggression = aggression;
+  for (let moves = 0; !g.finished && moves < 60000; moves++) {
+    tap(g, moves);
+    const before = g.head;
+    if (!g.step()) break;
+    assert.ok(neighbours(g, before, g.head), 'moved more than one square');
+    assert.equal(new Set(g.body).size, g.body.length, 'ran through itself');
+  }
+  return g;
+};
+
+test('below reckless, it never traps itself', () => {
+  for (const aggression of [0, 0.25, 0.5, 0.75, 0.9]) {
+    for (let seed = 1; seed <= 6; seed++) {
+      const g = play(seed, aggression);
+      assert.equal(g.crashed, false, `aggression ${aggression}, seed ${seed}`);
+      assert.equal(g.body.length, g.size);
+    }
+  }
+});
+
+test('reckless, it does, and nobody gets the credit', () => {
+  const games = Array.from({ length: 15 }, (_, i) => play(i + 1, 1));
+  assert.ok(games.every((g) => g.crashed && !g.dared));
+});
+
+test('a visitor can trap it, and is credited', () => {
+  let trapped = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const random = seeded(seed + 50);
+    const g = play(seed, 0.75, (game, moves) => { if (moves % 40 === 0) game.placeFood(game.tour[Math.floor(random() * game.size)]); });
+    if (g.crashed) { trapped++; assert.ok(g.dared); }
+  }
+  assert.ok(trapped > 5, `trapped ${trapped} of 15`);
+});
+
+test('while short, it goes almost straight for the food', () => {
+  let taken = 0, shortest = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const g = new SnakeGame(24, 16, () => true, seeded(seed));
+    while (g.body.length < g.size * 0.05) {
+      const { eaten } = g;
+      shortest += g.steps[g.head];
+      while (g.eaten === eaten) { g.step(); taken++; }
+    }
+  }
+  assert.ok(taken < shortest * 1.1, `${(taken / shortest).toFixed(2)} times the shortest way`);
+});
+
 test('food can only be placed on a free square', () => {
   const g = new SnakeGame(4, 4, (x, y) => x > 0 || y > 0, seeded(3));
   assert.equal(g.placeFood(g.head), false);

@@ -33,7 +33,19 @@ button:hover, button[aria-pressed=true], .button:hover { background: var(--ink);
 .intro h1 { white-space: nowrap; font-size: clamp(76px, 11vw, 148px); font-weight: 700; line-height: .8; margin-bottom: 22px; }
 .intro p { font-size: clamp(19px, 1.9vw, 24px); line-height: 1.4; max-width: 27em; }
 .controls { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 14px var(--gutter) 18px; }
-.controls p { margin-right: auto; }
+.controls p { margin-right: auto; max-width: 34em; }
+.aggression { display: grid; grid-template-columns: auto 170px; gap: 2px 12px; align-items: center; font-weight: 600; }
+.aggression output { grid-column: 1 / -1; font-weight: 500; font-size: 15px; min-width: 15em; }
+.aggression input { appearance: none; width: 100%; height: 28px; margin: 0; background: none; cursor: pointer; }
+.aggression input::-webkit-slider-runnable-track { height: 6px; background: var(--ink); }
+.aggression input::-moz-range-track { height: 6px; background: var(--ink); }
+.aggression input::-webkit-slider-thumb { appearance: none; width: 18px; height: 26px; margin-top: -10px; background: var(--orange); border: 2px solid var(--ink); }
+.aggression input::-moz-range-thumb { width: 14px; height: 22px; border-radius: 0; background: var(--orange); border: 2px solid var(--ink); }
+.trapped { position: absolute; right: var(--gutter); bottom: 150px; width: min(400px, 100% - 2 * var(--gutter)); padding: 22px 24px 24px; background: var(--ink); color: #fff; }
+.trapped h2 { font-size: 40px; line-height: 1; color: var(--lcd); }
+.trapped p { margin: 10px 0 16px; }
+.trapped button { background: var(--lcd); border-color: var(--lcd); }
+.trapped button:hover { background: #fff; color: var(--ink); }
 
 .snake { background: var(--ink); color: #eef2d8; }
 .snake h2, .snake strong { color: var(--lcd); }
@@ -200,6 +212,8 @@ footer .button:hover { background: none; }
   .intro { top: 84px; }
   .hero nav { padding: 8px 8px 4px; }
   .controls p { flex-basis: 100%; }
+  .aggression { flex: 1 0 100%; grid-template-columns: auto 1fr; }
+  .trapped { bottom: 250px; }
   .steps, .facts, .figures, .rows, .side, .languages .side { grid-template-columns: 1fr; }
   .steps svg { max-width: 300px; }
   .mars { background: linear-gradient(#f6cf9b, #efa869 18%, #c95f2f 42%, #b34a20); padding-bottom: 24px; }

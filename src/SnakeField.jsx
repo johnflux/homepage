@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { SnakeGame } from './snake.js';
+import { DEFAULT_AGGRESSION, SnakeGame, temper } from './snake.js';
 
 const INK = '#1c2310';
 const ROUTE = 'rgba(28,35,16,.38)';
 const SHORTCUT = '#ff5a1f';
 const TICK_MS = 55;
+
+const mood = (aggression) => {
+  const { boldUntil, jumpUntil, reckless } = temper(aggression);
+  if (reckless) return 'Reckless: can trap itself';
+  if (boldUntil > 0) return 'Heads straight for the food';
+  return jumpUntil > 0 ? 'Takes a few shortcuts' : 'Follows its whole route';
+};
 
 // Fills its parent with a self-playing game of Snake, leaving a hole around every
 // element in the parent marked data-clear.
@@ -15,6 +22,8 @@ export default function SnakeField() {
     () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
   const [route, setRoute] = useState(false);
+  const [aggression, setAggression] = useState(DEFAULT_AGGRESSION);
+  const [crash, setCrash] = useState(null); // how long it got, and whether a visitor placed food
 
   const draw = () => {
     const { game, cell, left, top, route: showRoute } = world.current;
@@ -94,8 +103,10 @@ export default function SnakeField() {
       const open = (x, y) =>
         !holes.some(([l, t, r, b]) => x * block < r && (x + 1) * block > l && y * block < b && (y + 1) * block > t);
       const game = new SnakeGame(cols, rows, open);
+      game.aggression = world.current.aggression ?? DEFAULT_AGGRESSION;
+      setCrash(null);
       // Start mid-game, so there is something to look at straight away.
-      for (let i = 0; i < 20000 && game.body.length < game.size * 0.12 && game.step(); i++);
+      for (let i = 0; i < 20000 && game.body.length < game.size * 0.03 && game.step(); i++);
       Object.assign(world.current, { key, game, cell, left, top });
       draw();
     };
@@ -121,15 +132,27 @@ export default function SnakeField() {
       if (!onScreen || !game || now - last < TICK_MS) return;
       last = now;
       if (game.finished) {
-        // Board full. Take a bow, then start again.
+        // Board full, or trapped. Give people time to see it, then start again.
         restAt ||= now;
-        if (now - restAt > 4000) { restAt = 0; game.reset(); }
-      } else game.step();
+        if (now - restAt > (game.crashed ? 20000 : 4000)) again();
+      } else {
+        restAt = 0;
+        game.step();
+        if (game.crashed) setCrash({ length: game.body.length, visitor: game.dared });
+      }
       draw();
     };
     frame = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(frame); seen.disconnect(); };
   }, [playing]);
+
+  const again = () => { world.current.game.reset(); setCrash(null); draw(); };
+  const changeAggression = (e) => {
+    const value = Number(e.target.value) / 100;
+    setAggression(value);
+    world.current.aggression = value;
+    if (world.current.game) world.current.game.aggression = value;
+  };
 
   const moveFood = (e) => {
     const { game, cell, left, top } = world.current;
@@ -145,8 +168,22 @@ export default function SnakeField() {
   return (
     <>
       <canvas ref={canvasRef} onClick={moveFood} role="img" aria-label="A game of Snake playing itself" />
+      {crash && (
+        <div className="trapped" role="status">
+          <h2>{crash.visitor ? 'You beat the snake!' : 'It trapped itself'}</h2>
+          <p>{crash.visitor
+            ? `Congratulations. Your food lured it into a dead end when it was ${crash.length} squares long.`
+            : `That’s what being reckless gets you. It was ${crash.length} squares long.`}</p>
+          <button type="button" onClick={again}>Play again</button>
+        </div>
+      )}
       <div className="controls" data-clear>
-        <p>This snake is steered by my algorithm. Orange marks each shortcut it takes. Tap the board to move its food.</p>
+        <p>A version of my algorithm steers this snake. Orange marks its shortcuts. Tap the board to move its food, and see if you can trap it.</p>
+        <label className="aggression">
+          <span>Aggressiveness</span>
+          <input type="range" min="0" max="100" step="5" value={Math.round(aggression * 100)} onChange={changeAggression} aria-valuetext={mood(aggression)} />
+          <output>{mood(aggression)}</output>
+        </label>
         <button type="button" onClick={() => setPlaying((p) => !p)}>{playing ? 'Pause' : 'Play'}</button>
         <button type="button" aria-pressed={route} onClick={() => setRoute((r) => !r)}>
           {route ? 'Hide its route' : 'Show its route'}
