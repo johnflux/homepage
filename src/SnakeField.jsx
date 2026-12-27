@@ -172,7 +172,7 @@ export default function SnakeField() {
           <h2>{crash.visitor ? 'You beat the snake!' : 'It trapped itself'}</h2>
           <p>{crash.visitor
             ? `Congratulations. Your food lured it into a dead end when it was ${crash.length} squares long.`
-            : `It was ${crash.length} squares long.`}</p>
+            : `That’s what being reckless gets you. It was ${crash.length} squares long.`}</p>
           <button type="button" onClick={again}>Play again</button>
         </div>
       )}
