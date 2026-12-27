@@ -9,7 +9,7 @@ const TICK_MS = 55;
 const mood = (aggression) => {
   if (aggression === 0) return 'Follows its whole route';
   if (aggression < 0.4) return 'Takes only big shortcuts';
-  return aggression < 1 ? 'Takes most shortcuts' : 'Takes every useful shortcut';
+  return aggression < 1 ? 'Takes most shortcuts' : 'Reckless: you can trap it';
 };
 
 // Fills its parent with a self-playing game of Snake, leaving a hole around every
@@ -177,7 +177,7 @@ export default function SnakeField() {
         </div>
       )}
       <div className="controls" data-clear>
-        <p>This snake is steered by my algorithm. Orange marks each shortcut it takes. Tap the board to move its food.</p>
+        <p>This snake is steered by my algorithm. Orange marks each shortcut it takes. Tap the board to move its food. With the slider all the way up, see if you can trap it.</p>
         <label className="aggression">
           <span>Aggressiveness</span>
           <input type="range" min="0" max="100" step="5" value={Math.round(aggression * 100)} onChange={changeAggression} aria-valuetext={mood(aggression)} />

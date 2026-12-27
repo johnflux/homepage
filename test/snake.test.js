@@ -34,6 +34,7 @@ for (const [name, [cols, rows, open]] of Object.entries(boards)) {
 
 const open = boards['with a hole'][2];
 const settings = [0, 0.25, 0.5, 0.75, 0.9, 1];
+const belowTop = settings.slice(0, -1);
 
 // Plays a whole game, checking the rule after every move.
 const play = (seed, aggression, tap = () => {}) => {
@@ -61,14 +62,31 @@ test('at every setting, it keeps in tour order, clear of its tail, and wins', ()
   for (const aggression of settings) for (let seed = 1; seed <= 6; seed++) play(seed, aggression);
 });
 
-test('so it does when a visitor keeps moving its food and the slider', () => {
+test('below the top setting, so it does when a visitor keeps moving its food and the slider', () => {
   for (let seed = 1; seed <= 20; seed++) {
     const random = seeded(seed + 50);
-    play(seed, 1, (g, moves) => {
+    play(seed, 0.95, (g, moves) => {
       if (moves > 20000 || moves % 15) return;
       g.placeFood(g.tour[Math.floor(random() * g.size)]);
-      if (moves % 600 === 0) g.aggression = settings[Math.floor(random() * settings.length)];
+      if (moves % 600 === 0) g.aggression = belowTop[Math.floor(random() * belowTop.length)];
     });
+  }
+});
+
+test('at the top setting, a visitor who keeps putting food in front of it traps it', () => {
+  for (const [aggression, crashes] of [[0.95, false], [1, true]]) {
+    for (let seed = 1; seed <= 10; seed++) {
+      const g = new SnakeGame(12, 9, open, seeded(seed));
+      g.aggression = aggression;
+      while (g.body.length < g.size * 0.1) g.step();
+      while (!g.finished) {
+        g.placeFood(g.tour[(g.tourNumber[g.head] + 1) % g.size]);
+        g.step();
+        assert.equal(new Set(g.body).size, g.body.length, 'ran through itself');
+      }
+      assert.equal(g.crashed, crashes);
+      assert.ok(g.dared);
+    }
   }
 });
 
