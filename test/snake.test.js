@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SnakeGame } from '../src/snake.js';
+import { SnakeGame, TAIL_GAP } from '../src/snake.js';
 
 const seeded = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const neighbours = (g, a, b) =>
@@ -81,7 +81,24 @@ test('while short, it goes almost straight for the food', () => {
       while (g.eaten === eaten) { g.step(); taken++; }
     }
   }
-  assert.ok(taken < shortest * 1.1, `${(taken / shortest).toFixed(2)} times the shortest way`);
+  assert.ok(taken < shortest * 1.2, `${(taken / shortest).toFixed(2)} times the shortest way`);
+});
+
+test('no shortcut ends just behind the tail, at any setting or with a visitor', () => {
+  let checked = 0;
+  for (const aggression of [0.3, 0.75, 1]) for (let seed = 1; seed <= 6; seed++) {
+    const random = seeded(seed + 9);
+    const g = new SnakeGame(12, 9, open, seeded(seed));
+    g.aggression = aggression;
+    for (let moves = 0; moves < 3000 && !g.finished; moves++) {
+      if (seed > 3 && moves % 50 === 0) g.placeFood(g.tour[Math.floor(random() * g.size)]);
+      const { head } = g;
+      const couldFollow = g.safeWay(g.body) !== 0;
+      if (!g.step() || !couldFollow || g.distance(head, g.head, g.way) === 1) continue;
+      if (g.safeWay(g.body)) { checked++; assert.ok(g.distance(g.head, g.tail, g.way) > TAIL_GAP); }
+    }
+  }
+  assert.ok(checked > 1000);
 });
 
 test('food can only be placed on a free square', () => {

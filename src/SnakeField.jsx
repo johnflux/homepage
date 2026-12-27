@@ -178,7 +178,7 @@ export default function SnakeField() {
         </div>
       )}
       <div className="controls" data-clear>
-        <p>A version of my algorithm steers this snake. Orange marks its shortcuts. Tap the board to move its food, and see if you can trap it.</p>
+        <p>This snake is steered by my algorithm. Orange marks each shortcut it takes. Tap the board to move its food.</p>
         <label className="aggression">
           <span>Aggressiveness</span>
           <input type="range" min="0" max="100" step="5" value={Math.round(aggression * 100)} onChange={changeAggression} aria-valuetext={mood(aggression)} />

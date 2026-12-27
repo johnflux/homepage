@@ -13,6 +13,7 @@
 // - It grows only when there is room to. Otherwise it waits a move.
 
 const MAX_GROWTH = 0.01; // Most one piece of food can add, as a share of the board.
+export const TAIL_GAP = 10; // No shortcuts that end within this many squares of the tail, along the tour.
 const LOOK = 150; // How many squares to try when looking for a way back to the tour.
 
 export const DEFAULT_AGGRESSION = 0.75;
@@ -221,6 +222,33 @@ export class SnakeGame {
     return this.spare(body, -this.way) >= 0 ? -this.way : 0;
   }
 
+  // The snake's body after it moves to this square. It grows if it has eaten enough and
+  // the tour is still safe with the tail staying where it is.
+  moved(body, square, growing = this.growth > 0) {
+    if (growing && square !== body[0] && this.safeWay([...body, square])) return [...body, square];
+    return [...body.slice(1), square];
+  }
+
+  // Would this move be a shortcut that leaves the head just behind the tail? Then it
+  // isn't allowed, however aggressive the snake is.
+  tooClose(body, square, growing) {
+    const next = this.moved(body, square, growing);
+    const way = this.safeWay(next) || this.way;
+    if (this.distance(body[body.length - 1], square, way) === 1) return false; // following the tour
+    return this.distance(square, next[0], way) <= TAIL_GAP;
+  }
+
+  // Would any move along this path be?
+  risky(body, path) {
+    let now = body;
+    return path.some((square, i) => {
+      // It may grow on the first move. After that it would think again.
+      if (this.tooClose(now, square, i === 0 && this.growth > 0)) return true;
+      now = this.moved(now, square, false);
+      return false;
+    });
+  }
+
   // The shortest path the snake can take to a square that passes the test, given that
   // its body moves out of the way as it goes. It doesn't grow on the way.
   path(body, test, limit = Infinity, turn = 0) {
@@ -252,7 +280,9 @@ export class SnakeGame {
   // A way back to somewhere the tour is safe. Empty if it's safe already.
   wayBack(body, limit = LOOK) {
     if (this.safeWay(body)) return [];
-    return this.path(body, (_, found) => this.safeWay(this.after(body, found())) !== 0, limit);
+    const safe = (path) => this.safeWay(this.after(body, path)) !== 0;
+    return this.path(body, (_, found) => { const p = found(); return safe(p) && !this.risky(body, p); }, limit)
+      ?? (limit === Infinity ? this.path(body, (_, found) => safe(found())) : null);
   }
 
   // Decide what to do next. Unless it's reckless or a visitor's food tempts it, the snake
@@ -265,11 +295,12 @@ export class SnakeGame {
     if (reckless || (this.bait && boldUntil > 0)) {
       // It can't resist food from a visitor, and doesn't check how it will get out.
       const dash = this.path(body, isFood);
-      if (dash) { this.plan = dash; this.back = null; return; }
+      if (dash && !this.risky(body, dash)) { this.plan = dash; this.back = null; return; }
     } else if (full < boldUntil && this.bold > 0) {
       for (let turn = 0; turn < 4; turn++) {
         const straight = this.path(body, isFood, Infinity, turn);
         if (!straight) break;
+        if (this.risky(body, straight)) continue;
         const back = this.wayBack(this.after(body, straight));
         if (back) { this.plan = straight; this.back = back; return; }
       }
@@ -299,7 +330,7 @@ export class SnakeGame {
       this.bold--;
       let best = -1, most = -1;
       for (const square of this.exits()) {
-        if (this.steps[square] >= this.steps[head]) continue;
+        if (this.steps[square] >= this.steps[head] || this.tooClose(body, square)) continue;
         const moved = this.after(body, [square]);
         const room = Math.max(this.spare(moved, 1), this.spare(moved, -1));
         if (room > most) [best, most] = [square, room];
@@ -313,7 +344,7 @@ export class SnakeGame {
       const toFood = this.distance(head, food, way);
       for (const square of this.exits()) {
         const jump = this.distance(head, square, way);
-        if (jump <= toFood && jump > furthest && this.spare(this.after(body, [square]), way) >= 0) [best, furthest] = [square, jump];
+        if (jump <= toFood && jump > furthest && !this.tooClose(body, square) && this.spare(this.after(body, [square]), way) >= 0) [best, furthest] = [square, jump];
       }
     }
     return best;
@@ -326,25 +357,27 @@ export class SnakeGame {
     if (!this.placeFood()) return;
     // New food is the moment to turn round, if that's shorter.
     const { head, food, way } = this;
-    if (this.distance(head, food, -way) < this.distance(head, food, way) && this.spare(this.body, -way) >= 0) this.way = -way;
+    const shorter = this.distance(head, food, -way) < this.distance(head, food, way);
+    if (shorter && this.distance(head, this.tail, -way) > TAIL_GAP && this.spare(this.body, -way) >= 0) this.way = -way;
   }
 
   step() {
     if (this.finished) return false;
     if (this.body.length >= this.size) { this.finished = true; return false; }
+    // Growing on the way can bring the head closer to the tail than was planned.
+    if (this.plan.length && this.tooClose(this.body, this.plan[0]) && this.safeWay(this.body)) [this.plan, this.back] = [[], null];
     if (!this.plan.length) this.think();
     if (!this.plan.length) { this.finished = this.crashed = true; return false; }
     const square = this.plan.shift();
     this.shortcut[square] = this.distance(this.head, square, this.way) > 1 ? 1 : 0;
 
-    const tail = this.tail;
-    if (this.growth > 0 && square !== tail) {
-      // Grow if the tour is still safe with the tail staying where it is.
-      const way = this.safeWay([...this.body, square]);
-      if (way) { this.growth--; this.plan = []; this.back = null; } else this.body.shift();
-    } else this.body.shift();
-    if (this.body[0] !== tail) this.occupied[tail] = 0;
-    this.body.push(square);
+    const next = this.moved(this.body, square);
+    if (next.length > this.body.length) {
+      this.growth--;
+      this.plan = [];
+      this.back = null;
+    } else this.occupied[this.tail] = 0;
+    this.body = next;
     this.occupied[square] = 1;
     this.way = this.safeWay(this.body) || this.way;
     if (square === this.food) { this.plan = []; this.eat(); }
