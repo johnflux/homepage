@@ -17,37 +17,33 @@ The other moving parts, each with its logic kept apart from its drawing:
 
 Links and the list of posts are in `src/content.js`. The rest of the text is in `src/App.jsx`.
 
-## Going live
+## Hosting
 
 Every push to `main` runs the tests, builds the site and puts it on GitHub Pages at
-https://johnflux.github.io/homepage/. In Settings > Pages, the source must be "GitHub Actions".
+https://johnflux.com. In Settings > Pages, the source must be "GitHub Actions" and the custom
+domain `johnflux.com`. https://johnflux.github.io/homepage/ forwards there.
 
-To move it to johnflux.com, do these in order.
+### How the addresses are set up
 
-1. In WordPress.com, make `johnflux.wordpress.com` the blog's main address. Check that
-   https://johnflux.wordpress.com/2015/05/02/nokia-6110/ opens the post and stays at that address.
-   If it still goes to johnflux.com, stop here: after the move, old post links wouldn't work.
-2. In this repository's Settings > Pages, set the custom domain to `johnflux.com`.
-3. Where johnflux.com's DNS is managed, replace the A, AAAA and CNAME records for `johnflux.com`
-   and `www` with these. Leave everything else alone, above all MX and TXT records, which
-   email uses.
+- johnflux.com used to be the blog. It was detached from the WordPress.com site in December 2026,
+  and the blog is now at https://johnflux.wordpress.com. Don't attach it again: WordPress.com would
+  send blog visitors to johnflux.com, which is this site.
+- The domain's DNS is still managed at WordPress.com. It warns that the domain isn't using the
+  default records. That's expected, so don't press "Restore default A records".
 
-   | Type  | Name  | Value                 |
-   | ----- | ----- | --------------------- |
-   | A     | `@`   | `185.199.108.153`     |
-   | A     | `@`   | `185.199.109.153`     |
-   | A     | `@`   | `185.199.110.153`     |
-   | A     | `@`   | `185.199.111.153`     |
-   | AAAA  | `@`   | `2606:50c0:8000::153` |
-   | AAAA  | `@`   | `2606:50c0:8001::153` |
-   | AAAA  | `@`   | `2606:50c0:8002::153` |
-   | AAAA  | `@`   | `2606:50c0:8003::153` |
-   | CNAME | `www` | `johnflux.github.io`  |
+   | Type  | Name  | Value                |
+   | ----- | ----- | -------------------- |
+   | A     | `@`   | `185.199.108.153`    |
+   | A     | `@`   | `185.199.109.153`    |
+   | A     | `@`   | `185.199.110.153`    |
+   | A     | `@`   | `185.199.111.153`    |
+   | CNAME | `www` | `johnflux.github.io` |
 
-4. When GitHub offers it in Settings > Pages, turn on "Enforce HTTPS". It can take a day.
+- "Enforce HTTPS" in Settings > Pages should be on. GitHub offers it once it has made the
+  certificate, which can take a day after a DNS change.
 
 Old post addresses such as `johnflux.com/2015/05/02/nokia-6110/` are sent to the same path on
 `johnflux.wordpress.com` by `public/404.html`. Search engines see those as a 404 followed by a
 script redirect, so for permanent (301) redirects put Cloudflare or similar in front.
 
-If the blog's address changes again, change it in `src/content.js` and `public/404.html`.
+If the blog's address changes, change it in `src/content.js` and `public/404.html`.
