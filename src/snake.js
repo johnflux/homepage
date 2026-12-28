@@ -80,27 +80,30 @@ export class SnakeGame {
     return Array.from(area, (a) => a === best && best > 0);
   }
 
+  // Grows from a random block each time, not only the newest. That makes many short
+  // branches rather than a few long corridors, so more useful shortcuts are within reach.
   growMaze() {
     const { cols, rows, open } = this;
     this.links = new Uint8Array(cols * rows);
     const seen = new Uint8Array(cols * rows);
-    const stack = [open.indexOf(true)];
-    if (stack[0] < 0) return;
-    seen[stack[0]] = 1;
-    while (stack.length) {
-      const at = stack[stack.length - 1];
+    const growing = [open.indexOf(true)];
+    if (growing[0] < 0) return;
+    seen[growing[0]] = 1;
+    while (growing.length) {
+      const pick = Math.floor(this.random() * growing.length);
+      const at = growing[pick];
       const x = at % cols, y = Math.floor(at / cols);
       const ways = [0, 1, 2, 3].filter((d) => {
         const nx = x + DX[d], ny = y + DY[d], n = nx + ny * cols;
         return nx >= 0 && ny >= 0 && nx < cols && ny < rows && open[n] && !seen[n];
       });
-      if (!ways.length) { stack.pop(); continue; }
+      if (!ways.length) { growing.splice(pick, 1); continue; }
       const d = ways[Math.floor(this.random() * ways.length)];
       const next = at + DX[d] + DY[d] * cols;
       this.links[at] |= 1 << d;
       this.links[next] |= 1 << ((d + 2) % 4);
       seen[next] = 1;
-      stack.push(next);
+      growing.push(next);
     }
   }
 
