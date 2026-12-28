@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import PulsedLaser from './PulsedLaser.jsx';
 import HologramPrinter from './HologramPrinter.jsx';
 import LaplacePlot from './LaplacePlot.jsx';
 import { Camera360, Handwriting, TaskManager, ThaiText } from './Shipped.jsx';
@@ -98,10 +99,17 @@ export default function App() {
             <div>
               <h3>A hologram printer, lasers included</h3>
               <p>For my PhD in engineering I built a printer that makes holograms, and I built the lasers for it too. It prints one 3D pixel at a time, much as an inkjet prints a photo dot by dot.</p>
-              <p>An uneven laser pulse leaves a dim dot, so I also developed a feedback system that uses temperature to keep the pulses steady.</p>
               <p>Every dot looks different from every direction, and together they make a picture with real depth. <span className="mouse">Move your mouse</span><span className="touch">Drag across it</span> to see around the planet.</p>
               <Links items={[['Read the thesis', links.thesis]]} />
             </div>
+          </article>
+          <article className="side flip">
+            <div>
+              <h3>The laser that makes the dots</h3>
+              <p>Each dot of a hologram takes one short, clean pulse of green light. I built a long-cavity pulsed laser to make them, shown here slowed down enormously.</p>
+              <p>An uneven pulse leaves a dim dot. So I also built a feedback system that measures the pulses and adjusts the temperature of the rear mirror to keep them steady.</p>
+            </div>
+            <PulsedLaser />
           </article>
           <article className="laplace">
             <div>

@@ -32,7 +32,7 @@ export function useClock(ref, playing, onTime) {
 }
 
 /** Sizes the canvas for the screen and returns its context, with 1 unit = 1 CSS pixel. */
-function prepare(canvas) {
+export function prepare(canvas) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
