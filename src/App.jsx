@@ -27,7 +27,7 @@ export default function App() {
         <SnakeField />
         <div className="intro" data-clear>
           <h1>John Tapsell<small>, PhD</small></h1>
-          <p>I build things that fly, drive and compute. My work has reached Mars, MoMA and the Steam Deck.</p>
+          <p>I’m a programmer who loves maths and physics. My code is in the Linux kernel, graphics drivers and KDE, and my work has reached Mars, MoMA and the Steam Deck. If your computer doesn’t run Windows, there’s a fair chance it has run something I wrote.</p>
         </div>
         <nav data-clear aria-label="Main">
           <a href="#work">Work</a>
@@ -117,6 +117,7 @@ export default function App() {
             <h2>Software other people rely on</h2>
             <button type="button" onClick={() => setPlaying((p) => !p)}>{playing ? 'Pause animations' : 'Play animations'}</button>
           </div>
+          <p className="also">Besides the projects below, I have contributed code to the Linux kernel, the PowerVR SGX graphics drivers, the X.Org display server that draws the screen on many Linux machines, and Qt, the toolkit KDE is built with.</p>
           <div className="rows">
             <article>
               <TaskManager playing={playing} />

@@ -31,7 +31,7 @@ button:hover, button[aria-pressed=true], .button:hover { background: var(--ink);
 .intro { position: absolute; left: var(--gutter); top: 22%; width: fit-content; max-width: calc(100% - 2 * var(--gutter)); padding-bottom: 6px; }
 .intro h1 small { font-size: .42em; font-weight: 600; }
 .intro h1 { white-space: nowrap; font-size: clamp(76px, 11vw, 148px); font-weight: 700; line-height: .8; margin-bottom: 22px; }
-.intro p { font-size: clamp(19px, 1.9vw, 24px); line-height: 1.4; max-width: 27em; }
+.intro p { font-size: clamp(19px, 1.9vw, 24px); line-height: 1.4; max-width: 31em; }
 .controls { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 14px var(--gutter) 18px; }
 .controls p { margin-right: auto; max-width: 34em; }
 .aggression { display: grid; grid-template-columns: auto 170px; gap: 2px 12px; align-items: center; font-weight: 600; }
@@ -135,6 +135,7 @@ kbd { font: inherit; font-weight: 500; opacity: .75; margin-left: 10px; }
 .plot span::before { content: ''; display: inline-block; width: 22px; height: 5px; margin-right: 10px; vertical-align: middle; background: var(--c); }
 
 .shipped { background: #fff; }
+.also { max-width: 44em; margin-top: 18px; }
 .rows { display: grid; grid-template-columns: 1fr 1fr; gap: 56px 64px; margin-top: 48px; }
 .heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 32px; }
 .pic { display: block; width: 100%; background: var(--lcd); height: 240px; margin-bottom: 20px; }
@@ -209,10 +210,12 @@ footer .button:hover { background: none; }
 .touch { display: none; }
 @media (hover: none) { kbd, .mouse { display: none; } .touch { display: inline; } }
 @media (max-width: 720px) {
+  .hero { height: max(760px, 100svh); }
   .intro { top: 84px; }
   .hero nav { padding: 8px 8px 4px; }
   .controls p { flex-basis: 100%; }
-  .aggression { flex: 1 0 100%; grid-template-columns: auto 1fr; }
+  .aggression { flex: 1 0 100%; grid-template-columns: max-content minmax(0, 1fr); }
+  .aggression input { width: 100%; min-width: 0; }
   .trapped { bottom: 250px; }
   .steps, .facts, .figures, .rows, .side, .languages .side { grid-template-columns: 1fr; }
   .steps svg { max-width: 300px; }
