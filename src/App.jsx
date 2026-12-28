@@ -66,11 +66,11 @@ export default function App() {
             </article>
             <article>
               <Rover />
-              <div><h3>Working Mars rover</h3><p>A drivable model with 14 motors, sensors and a camera, run by a Raspberry Pi and Arduino, with a React control panel.</p><Links items={[['See the rover', links.rover]]} /></div>
+              <div><h3>Working Mars rover</h3><p>I built a drivable model with 14 motors, sensors and a camera. A Raspberry Pi and an Arduino run it, and I wrote its control panel in React.</p><Links items={[['See the rover', links.rover]]} /></div>
             </article>
             <article>
               <LaunchTower />
-              <div><h3>SpaceX rocket and launch tower</h3><p>A scale model of the rocket, together with the tower it launches from.</p></div>
+              <div><h3>SpaceX rocket and launch tower</h3><p>I built a scale model of the rocket, and of the tower it launches from.</p></div>
             </article>
           </div>
         </section>
@@ -92,12 +92,13 @@ export default function App() {
         </section>
 
         <section className="light">
-          <h2>Printing with lasers, and making maths move</h2>
+          <h2>Building lasers, printing holograms and making maths move</h2>
           <article className="side">
             <HologramPrinter />
             <div>
-              <h3>A printer that makes holograms</h3>
-              <p>For my PhD in engineering I developed a printer that uses lasers to print a hologram one 3D pixel at a time, much as an inkjet prints a photo dot by dot.</p>
+              <h3>A hologram printer, lasers included</h3>
+              <p>For my PhD in engineering I built a printer that makes holograms, and I built the lasers for it too. It prints one 3D pixel at a time, much as an inkjet prints a photo dot by dot.</p>
+              <p>An uneven laser pulse leaves a dim dot, so I also developed a feedback system that uses temperature to keep the pulses steady.</p>
               <p>Every dot looks different from every direction, and together they make a picture with real depth. <span className="mouse">Move your mouse</span><span className="touch">Drag across it</span> to see around the planet.</p>
               <Links items={[['Read the thesis', links.thesis]]} />
             </div>
