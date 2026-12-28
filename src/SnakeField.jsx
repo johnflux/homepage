@@ -7,9 +7,9 @@ const SHORTCUT = '#ff5a1f';
 const TICK_MS = 55;
 
 const mood = (aggression) => {
-  if (aggression === 0) return 'Follows its whole route';
-  if (aggression < 0.4) return 'Takes only big shortcuts';
-  return aggression < 1 ? 'Takes most shortcuts' : 'Reckless: can trap itself';
+  if (aggression < 0.4) return 'Plays it safe';
+  if (aggression < 0.8) return 'Takes some risks';
+  return aggression < 1 ? 'Takes big risks' : 'Reckless: often traps itself';
 };
 
 // Fills its parent with a self-playing game of Snake, leaving a hole around every
