@@ -105,9 +105,10 @@ export default function App() {
           </article>
           <article className="side flip">
             <div>
-              <h3>The laser that makes the dots</h3>
-              <p>Each dot of a hologram takes one short, clean pulse of green light. I built a long-cavity pulsed laser to make them, shown here slowed down enormously.</p>
-              <p>An uneven pulse leaves a dim dot. So I also built a feedback system that measures the pulses and adjusts the temperature of the rear mirror to keep them steady.</p>
+              <h3>A shorter, steadier laser</h3>
+              <p>Each dot of a hologram takes one pulse of green light, about 50 billionths of a second long. The printer’s laser had a long cavity, which is the space between its two mirrors. Small changes in that length made some pulses weak, and weak pulses leave dim dots.</p>
+              <p>For that laser I built a feedback system. It measured the pulses and nudged the rear mirror by warming the metal block that held it. The variation between pulses fell from over 10% to under 3%.</p>
+              <p>I also built the short-cavity laser shown here, slowed down enormously. It gives up some power for steadier pulses, and needs fewer parts.</p>
             </div>
             <PulsedLaser />
           </article>

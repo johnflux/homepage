@@ -1,25 +1,27 @@
 import { useRef, useState } from 'react';
 import { prepare, still, useClock } from './Shipped.jsx';
 
-// The distance between the two mirrors, in drawing units. The drawing is 560 wide.
-// About 190 looks like a short cavity. Everything else moves to fit.
-const CAVITY = 340;
+// The short-cavity laser in Figure J.4 of the thesis: flash lamp, Nd:YAG rod, passive
+// Q-switch, and a crystal that doubles the frequency.
 
-const REAR = 52, FRONT = REAR + CAVITY; // the mirrors
+// The distance between the two mirrors, in drawing units. The drawing is 560 wide.
+// Everything after the front mirror moves to fit.
+const CAVITY = 226;
+
+const REAR = 48, FRONT = REAR + CAVITY; // the mirrors
 const BEAM = 118, TABLE = 226; // heights
-const CHAMBER = { left: FRONT - 158, width: 124 }; // the lamp and the crystal rod
-const SPACE = CHAMBER.left - REAR; // between the rear mirror and the chamber
-const SWITCH = REAR + SPACE * 0.78;
-const APERTURES = SPACE > 130 ? [REAR + SPACE * 0.27, REAR + SPACE * 0.52] : [];
-const DOUBLER = FRONT + 62;
+const CHAMBER = { left: FRONT - 150, width: 124 }; // the lamp and the crystal rod
+const SWITCH = REAR + (CHAMBER.left - REAR) * 0.52;
+const DOUBLER = FRONT + 66;
+const MOUNTS = [DOUBLER + 78, DOUBLER + 148].filter((x) => x < 540); // the green beam passes through
 
 // One pulse, slowed down enormously: when each stage ends, in seconds.
 const CHARGED = 2.6, RELEASED = 6.4, GONE = 7.6, CYCLE = 9;
 const PASSES = 7; // trips between the mirrors. Odd, so it ends at the front.
 const stages = [
   'A lamp flashes, and a crystal rod soaks up the energy.',
-  'A switch opens. Light bounces between two mirrors and gains strength on every pass.',
-  'It all leaves in one short pulse. A second crystal turns it from infrared to green.',
+  'The rod’s glow turns a dark crystal clear. Now light can bounce between two mirrors, stronger on every pass.',
+  'It all leaves in one short pulse. Another crystal turns it from infrared to green.',
 ];
 
 const NIGHT = '#211d42', PALE = '#d9d6ea', METAL = '#8c87a8', DARK = '#4b4670', WHITE = '#ffffff';
@@ -46,7 +48,7 @@ function paint(c, time) {
     c.lineWidth = width;
     c.beginPath();
     c.moveTo(from, BEAM + 38);
-    c.bezierCurveTo(from, dip, from - 130, dip + 4, -10, dip - 34);
+    c.bezierCurveTo(from, dip, from - 110, dip + 4, -10, dip - 26);
     c.stroke();
   };
 
@@ -74,28 +76,21 @@ function paint(c, time) {
   hose(PALE, 9, CHAMBER.left + 82, TABLE + 74);
   hose('#e0452f', 6, CHAMBER.left + 108, TABLE + 56);
 
-  // The rear mirror. Its heater keeps every pulse the same strength.
+  // The rear mirror.
   post(REAR);
-  box(METAL, REAR - 24, BEAM - 26, 18, 52);
-  box(PALE, REAR - 24, BEAM - 26, 6, 52);
-  const warm = 0.55 + 0.45 * Math.sin((time / CYCLE) * Math.PI * 2);
-  for (let i = 0; i < 4; i++) { c.globalAlpha = 0.4 + 0.6 * warm; box('#ffb43c', REAR - 15, BEAM - 20 + i * 11, 6, 6); c.globalAlpha = 1; }
+  box(METAL, REAR - 18, BEAM - 26, 12, 52);
+  box(PALE, REAR - 18, BEAM - 26, 5, 52);
   box(WHITE, REAR - 6, BEAM - 22, 6, 44);
 
-  for (const x of APERTURES) {
-    post(x);
-    box(METAL, x - 7, BEAM - 28, 14, 56);
-    box(PALE, x - 7, BEAM - 28, 5, 56);
-    box(NIGHT, x - 7, BEAM - 5, 14, 10);
-  }
-
-  // The switch. Its shutter lifts to let the light through.
+  // The switch: a crystal that is dark until enough light falls on it.
   post(SWITCH);
-  box(METAL, SWITCH - 17, BEAM - 30, 34, 60);
-  box(PALE, SWITCH - 17, BEAM - 30, 8, 60);
-  box(NIGHT, SWITCH - 17, BEAM - 9, 34, 18);
-  const lift = Math.max(0, Math.min(1, (time - CHARGED) * 5, (CYCLE - time) * 3));
-  box('#8d86d6', SWITCH - 3, BEAM - 9 - lift * 20, 6, 18);
+  box(METAL, SWITCH - 14, BEAM - 28, 28, 56);
+  box(PALE, SWITCH - 14, BEAM - 28, 28, 5);
+  box('#0f0c22', SWITCH - 14, BEAM - 11, 28, 22);
+  const clear = Math.max(0, Math.min(1, (time - CHARGED + 0.3) * 1.6, (CYCLE - time) * 2));
+  c.globalAlpha = 0.12 + clear * 0.7;
+  box('#cfe0ff', SWITCH - 14, BEAM - 11, 28, 22);
+  c.globalAlpha = 1;
 
   // The chamber, cut open to show the lamp above the rod.
   const { left, width } = CHAMBER, middle = left + width / 2;
@@ -128,6 +123,13 @@ function paint(c, time) {
   box(METAL, DOUBLER - 20, BEAM - 22, 40, 44);
   box(PALE, DOUBLER - 20, BEAM - 22, 40, 5);
   box('#9ff5ff', DOUBLER - 20, BEAM - 9, 40, 18);
+
+  for (const x of MOUNTS) {
+    post(x);
+    box(METAL, x - 7, BEAM - 28, 14, 56);
+    box(PALE, x - 7, BEAM - 28, 5, 56);
+    box(NIGHT, x - 7, BEAM - 9, 14, 18);
+  }
 
   // The light itself.
   if (building) {
@@ -162,7 +164,7 @@ export default function PulsedLaser() {
   });
   return (
     <figure className="laser">
-      <canvas ref={ref} role="img" aria-label="Animation of a pulsed laser in slow motion. A lamp charges a crystal rod, light builds up between two mirrors, and a green pulse comes out." />
+      <canvas ref={ref} role="img" aria-label="Animation of a pulsed laser in slow motion. A lamp charges a crystal rod, light builds up between two mirrors close together, and a green pulse comes out." />
       <figcaption>{stages.map((text, i) => <span key={text} className={i === stage ? 'now' : undefined} aria-hidden={i !== stage && !quiet}>{text}</span>)}</figcaption>
     </figure>
   );
