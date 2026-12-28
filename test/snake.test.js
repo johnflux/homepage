@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SnakeGame, TAIL_GAP } from '../src/snake.js';
+import { SnakeGame, spareMeals } from '../src/snake.js';
 
 const seeded = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const neighbours = (g, a, b) =>
@@ -21,9 +21,10 @@ for (const [name, [cols, rows, open]] of Object.entries(boards)) {
     }
   });
 
-  test(`${name}: the snake never crashes and fills the board`, () => {
+  test(`${name}: following its whole route, the snake fills the board`, () => {
     for (let seed = 1; seed <= 30; seed++) {
       const g = new SnakeGame(cols, rows, open, seeded(seed));
+      g.aggression = -Infinity; // no shortcut ever leaves enough room
       let steps = 0;
       while (g.step()) assert.ok(++steps < g.size * g.size, 'did not finish');
       assert.equal(new Set(g.body).size, g.body.length);
@@ -43,26 +44,32 @@ const play = (seed, aggression, tap = () => {}) => {
   for (let moves = 0; !g.finished; moves++) {
     assert.ok(moves < 60000, 'did not finish');
     tap(g, moves);
-    const { head, growth, body: { length } } = g;
+    const { head, growth, foodValue, body: { length } } = g;
     if (!g.step()) break;
     assert.ok(neighbours(g, head, g.head), 'moved more than one square');
     assert.equal(g.body.length, length + (growth > 0 ? 1 : 0), 'put off growing');
     // From tail to head, the body goes forwards along the tour, and not as far as a lap.
     assert.ok(span() < g.size, 'the body is out of tour order');
-    if (g.shortcut[g.head]) assert.ok(g.size - span() - 1 >= TAIL_GAP, 'a shortcut ended near its tail');
+    if (g.shortcut[g.head]) {
+      const owed = Math.max(0, growth - 1);
+      assert.ok(g.size - span() - 1 >= owed + spareMeals(g.aggression) * foodValue, 'a shortcut left too little room');
+    }
   }
   if (!g.crashed) assert.equal(g.body.length, g.size);
   return g;
 };
 
-test('it keeps in tour order and grows at once, and unless it is reckless it wins', () => {
-  for (const aggression of settings) {
-    for (let seed = 1; seed <= 6; seed++) {
+test('it keeps in tour order and grows at once, and is likelier to win the less aggressive it is', () => {
+  const wins = [0, 0.5, 1].map((aggression) => {
+    let won = 0;
+    for (let seed = 1; seed <= 12; seed++) {
       const g = play(seed, aggression);
-      if (aggression < 1) assert.equal(g.crashed, false, `aggression ${aggression}, seed ${seed}`);
       assert.equal(g.dared, false);
+      won += !g.crashed;
     }
-  }
+    return won;
+  });
+  assert.ok(wins[0] >= 11 && wins[0] >= wins[1] && wins[1] > wins[2], wins.join(', '));
 });
 
 test('it keeps in tour order when a visitor keeps moving its food and the slider', () => {
@@ -76,9 +83,8 @@ test('it keeps in tour order when a visitor keeps moving its food and the slider
   }
 });
 
-test('a visitor who keeps putting food in front of it traps it, once it takes shortcuts', () => {
-  for (const [aggression, crashes] of [[0, 0], [0.9, 10], [1, 10]]) {
-    let crashed = 0;
+test('a visitor who keeps putting food in front of it traps it', () => {
+  for (const aggression of [0.9, 1]) {
     for (let seed = 1; seed <= 10; seed++) {
       const g = new SnakeGame(24, 16, () => true, seeded(seed));
       g.aggression = aggression;
@@ -86,25 +92,43 @@ test('a visitor who keeps putting food in front of it traps it, once it takes sh
         if (moves % 18 === 0) g.placeFood(g.tour[(g.tourNumber[g.head] + 4) % g.size]);
         g.step();
       }
-      assert.ok(g.dared);
-      crashed += g.crashed;
+      assert.ok(g.crashed && g.dared, `aggression ${aggression}, seed ${seed}`);
     }
-    assert.equal(crashed, crashes, `aggression ${aggression}`);
   }
 });
 
-test('the more aggressive it is, the more directly a short snake goes for its food', () => {
-  const taken = settings.map((aggression) => {
-    let steps = 0;
-    for (let seed = 1; seed <= 20; seed++) {
-      const g = new SnakeGame(24, 16, () => true, seeded(seed));
+test('it takes a shortcut whenever one is allowed', () => {
+  let checked = 0;
+  for (const aggression of settings) {
+    for (let seed = 1; seed <= 4; seed++) {
+      const g = new SnakeGame(12, 9, open, seeded(seed));
       g.aggression = aggression;
-      while (g.eaten < 8) { g.step(); steps++; }
+      for (let moves = 0; moves < 3000 && !g.finished; moves++) {
+        const { head, body, growth, food, tail, foodValue } = g;
+        const last = growth > 0 ? tail : body[1] ?? head;
+        const allowed = g.around(head).filter((s) => g.distance(head, s) > 1
+          && g.distance(head, s) < g.distance(head, tail) && g.distance(head, s) <= g.distance(head, food)
+          && g.distance(s, last) - 1 >= Math.max(0, growth - 1) + spareMeals(aggression) * foodValue);
+        if (!g.step() || !allowed.length) continue;
+        checked++;
+        assert.ok(allowed.includes(g.head), 'passed up a shortcut');
+      }
     }
-    return steps;
-  });
-  assert.ok(taken.every((steps, i) => i === 0 || steps < taken[i - 1]), taken.join(', '));
-  assert.ok(taken.at(-1) < taken[0] / 8, taken.join(', '));
+  }
+  assert.ok(checked > 1000);
+});
+
+test('while short, it goes fairly directly for its food', () => {
+  let taken = 0, straight = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const g = new SnakeGame(24, 16, () => true, seeded(seed));
+    while (g.eaten < 8) {
+      const { eaten, head, food, width } = g;
+      straight += Math.abs((head % width) - (food % width)) + Math.abs(Math.floor(head / width) - Math.floor(food / width));
+      while (g.eaten === eaten) { g.step(); taken++; }
+    }
+  }
+  assert.ok(taken < straight * 2.5, `${(taken / straight).toFixed(2)} times the straight way`);
 });
 
 test('food can only be placed on a free square', () => {

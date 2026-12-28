@@ -9,28 +9,16 @@
 // Changes from the original:
 // - The board can have holes in it. A maze is grown over whichever 2x2 blocks are
 //   open, so the snake can route around the page's headline.
-// - It works out the quickest way to the food that the rule allows, rather than always
-//   jumping as far ahead as it can.
 //
 // Its tail stands still while it grows. So the one way it can crash is to eat so much, with
 // its tail close ahead, that it catches its tail up.
 
 const MAX_GROWTH = 0.01; // Most one piece of food can add, as a share of the board.
-export const TAIL_GAP = 10; // Empty squares it keeps between its head and its tail, along the tour.
-
 export const DEFAULT_AGGRESSION = 0.9;
 
-/**
- * What aggression, from 0 to 1, means: how full the board gets before the snake stops
- * taking shortcuts, how many squares one must skip to be worth taking, and how many pieces
- * of food it leaves room to eat before its tail moves on. At 1 it takes the quickest way the
- * rule allows and leaves no such room. On a fuller board shortcuts only slow it down.
- */
-export const temper = (aggression) => ({
-  until: 0.65 * aggression,
-  worthwhile: 250 * (1 - aggression) ** 2,
-  spareMeals: 30 * (1 - aggression),
-});
+// How many more pieces of food a shortcut leaves the snake room to grow for, before it would
+// catch up with its tail. At aggression 1 it leaves none, and may trap itself.
+export const spareMeals = (aggression) => 30 * (1 - aggression);
 
 const RIGHT = 0, DOWN = 1, LEFT = 2, UP = 3;
 const DX = [1, 0, -1, 0];
@@ -80,27 +68,30 @@ export class SnakeGame {
     return Array.from(area, (a) => a === best && best > 0);
   }
 
+  // Grows from a random block each time, not only the newest. That makes many short
+  // branches rather than a few long corridors, so more useful shortcuts are within reach.
   growMaze() {
     const { cols, rows, open } = this;
     this.links = new Uint8Array(cols * rows);
     const seen = new Uint8Array(cols * rows);
-    const stack = [open.indexOf(true)];
-    if (stack[0] < 0) return;
-    seen[stack[0]] = 1;
-    while (stack.length) {
-      const at = stack[stack.length - 1];
+    const growing = [open.indexOf(true)];
+    if (growing[0] < 0) return;
+    seen[growing[0]] = 1;
+    while (growing.length) {
+      const pick = Math.floor(this.random() * growing.length);
+      const at = growing[pick];
       const x = at % cols, y = Math.floor(at / cols);
       const ways = [0, 1, 2, 3].filter((d) => {
         const nx = x + DX[d], ny = y + DY[d], n = nx + ny * cols;
         return nx >= 0 && ny >= 0 && nx < cols && ny < rows && open[n] && !seen[n];
       });
-      if (!ways.length) { stack.pop(); continue; }
+      if (!ways.length) { growing.splice(pick, 1); continue; }
       const d = ways[Math.floor(this.random() * ways.length)];
       const next = at + DX[d] + DY[d] * cols;
       this.links[at] |= 1 << d;
       this.links[next] |= 1 << ((d + 2) % 4);
       seen[next] = 1;
-      stack.push(next);
+      growing.push(next);
     }
   }
 
@@ -155,33 +146,13 @@ export class SnakeGame {
       if (this.tourNumber[at] < 0 || this.occupied[at]) return false;
       this.food = at;
       this.dared = true;
-      this.measure();
       return true;
     }
     const free = this.tour.filter((s) => !this.occupied[s]);
     if (!free.length) return false;
     this.food = free[Math.floor(this.random() * free.length)];
-    this.measure();
     return true;
   }
-
-  // Fewest steps to the food from every square, only ever moving forwards along the tour.
-  // Going back from the food, every square ahead has been worked out already.
-  measure() {
-    const { tour, tourNumber, food, size } = this;
-    this.steps = new Int32Array(this.width * this.height);
-    for (let away = 1; away < size; away++) {
-      const square = tour[(tourNumber[food] - away + size) % size];
-      let least = Infinity;
-      for (const next of this.around(square)) {
-        if (this.toFood(next) < away) least = Math.min(least, this.steps[next]);
-      }
-      this.steps[square] = least + 1;
-    }
-  }
-
-  // How far ahead the food is on the tour. 0 at the food itself.
-  toFood(square) { return this.distance(square, this.food) % this.size; }
 
   around(square) {
     const x = square % this.width, y = Math.floor(square / this.width), found = [];
@@ -199,22 +170,18 @@ export class SnakeGame {
     return d <= 0 ? d + this.size : d;
   }
 
-  // Empty squares between the head and the tail, if they were here.
-  gap(head, tail) { return this.distance(head, tail) - 1; }
-
-  // Where to go next: the next square on the tour, or a shortcut that gets to the food sooner.
+  // Where to go next: the furthest shortcut the rule allows, or else the next square on the tour.
   think() {
-    const { body, head, size, tour, tourNumber } = this;
-    let best = tour[(tourNumber[head] + 1) % size];
-    const { until, worthwhile, spareMeals } = temper(this.aggression);
-    if (body.length >= size * until) return best;
-    const tail = this.growth > 0 ? this.tail : body[1] ?? head; // where the tail will be after this move
-    const room = this.gap(head, this.tail);
+    const { body, head, food, size, tour, tourNumber, growth, tail } = this;
+    const toFood = this.distance(head, food), toTail = this.distance(head, tail);
+    const nextTail = growth > 0 ? tail : body[1] ?? head; // where the tail will be after this move
+    const room = Math.max(0, growth - 1) + spareMeals(this.aggression) * this.foodValue;
+    let best = tour[(tourNumber[head] + 1) % size], furthest = 1;
     for (const square of this.around(head)) {
       const jump = this.distance(head, square);
-      if (jump - 1 < worthwhile || jump > room || jump > this.toFood(head)) continue; // past the tail, or past the food
-      if (this.gap(square, tail) < TAIL_GAP + this.growth + spareMeals * this.foodValue) continue;
-      if (this.steps[square] < this.steps[best]) best = square;
+      if (jump <= furthest || jump > toFood || jump >= toTail) continue; // never past the food or the tail
+      if (this.distance(square, nextTail) - 1 < room) continue; // it might grow into its tail
+      [best, furthest] = [square, jump];
     }
     return best;
   }
